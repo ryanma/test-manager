@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+TESTLIST="${TM_TESTLIST:-/tmp/testlist}"
+TESTOUTPUT="${TM_TESTOUTPUT:-/tmp/testoutput}"
+DELIMITER="--- stack ---"
+WATCH_DIRS=(-w app -w test -w bin -w config -w lib -w spec -w "$TESTLIST")
+
+touch "$TESTLIST"
+
+active_entries() {
+  if grep -qn "^${DELIMITER}$" "$TESTLIST" 2>/dev/null; then
+    local first_delim
+    first_delim=$(grep -n "^${DELIMITER}$" "$TESTLIST" | head -1 | cut -d: -f1)
+    head -n "$((first_delim - 1))" "$TESTLIST" | grep -v '^$' || true
+  else
+    grep -v '^$' "$TESTLIST" || true
+  fi
+}
+
+stacked_content() {
+  if grep -qn "^${DELIMITER}$" "$TESTLIST" 2>/dev/null; then
+    local first_delim
+    first_delim=$(grep -n "^${DELIMITER}$" "$TESTLIST" | head -1 | cut -d: -f1)
+    tail -n "+${first_delim}" "$TESTLIST"
+  fi
+}
+
+write_testlist() {
+  local active="$1"
+  local stacked="$2"
+  if [[ -n "$active" && -n "$stacked" ]]; then
+    printf '%s\n%s\n' "$active" "$stacked" > "$TESTLIST"
+  elif [[ -n "$active" ]]; then
+    printf '%s\n' "$active" > "$TESTLIST"
+  elif [[ -n "$stacked" ]]; then
+    printf '\n%s\n' "$stacked" > "$TESTLIST"
+  else
+    > "$TESTLIST"
+  fi
+}
+
+cmd_add() {
+  if [[ $# -eq 0 ]]; then
+    echo "Usage: tm add <entry>..." >&2
+    exit 1
+  fi
+  local current stacked new_entries
+  current=$(active_entries)
+  stacked=$(stacked_content)
+  new_entries=$(printf '%s\n' "$@")
+  if [[ -n "$current" ]]; then
+    current="${current}"$'\n'"${new_entries}"
+  else
+    current="${new_entries}"
+  fi
+  write_testlist "$current" "$stacked"
+}
+
+cmd_set() {
+  local stacked new_entries=""
+  stacked=$(stacked_content)
+  if [[ $# -gt 0 ]]; then
+    new_entries=$(printf '%s\n' "$@")
+  fi
+  write_testlist "$new_entries" "$stacked"
+}
+
+cmd_push() {
+  local content
+  content=$(cat "$TESTLIST")
+  if [[ -n "$content" ]]; then
+    printf '%s\n%s\n' "$DELIMITER" "$content" > "$TESTLIST"
+  else
+    printf '%s\n' "$DELIMITER" > "$TESTLIST"
+  fi
+}
+
+cmd_pop() {
+  if ! grep -q "^${DELIMITER}$" "$TESTLIST" 2>/dev/null; then
+    > "$TESTLIST"
+    return
+  fi
+  local first_delim
+  first_delim=$(grep -n "^${DELIMITER}$" "$TESTLIST" | head -1 | cut -d: -f1)
+  tail -n "+$((first_delim + 1))" "$TESTLIST" > "${TESTLIST}.tmp"
+  mv "${TESTLIST}.tmp" "$TESTLIST"
+}
+
+cmd_reset() {
+  if [[ "${1:-}" == "--all" ]]; then
+    > "$TESTLIST"
+    return
+  fi
+  local stacked
+  stacked=$(stacked_content)
+  if [[ -n "$stacked" ]]; then
+    printf '%s\n' "$stacked" > "$TESTLIST"
+  else
+    > "$TESTLIST"
+  fi
+}
+
+cmd_list() {
+  if [[ "${1:-}" == "--all" ]]; then
+    cat "$TESTLIST"
+  else
+    active_entries
+  fi
+}
+
+cmd_cmd() {
+  local entries
+  entries=$(active_entries)
+  if [[ -z "$entries" ]]; then
+    echo "No active test entries" >&2
+    exit 1
+  fi
+  local args
+  args=$(echo "$entries" | tr '\n' ' ')
+  echo "unbuffer rails test \`tm list | tr '\n' ' '\`| tee ${TESTOUTPUT}"
+}
+
+cmd_wcmd() {
+  local test_cmd
+  test_cmd=$(cmd_cmd)
+  echo "watchexec ${WATCH_DIRS[*]} \"${test_cmd}\""
+}
+
+cmd_run() {
+  local test_cmd
+  test_cmd=$(cmd_cmd)
+  eval "$test_cmd"
+}
+
+cmd_watch() {
+  local test_cmd
+  test_cmd=$(cmd_cmd)
+  watchexec "${WATCH_DIRS[@]}" "$test_cmd"
+}
+
+cmd_edit() {
+  "${EDITOR:-vim}" "$TESTLIST"
+}
+
+case "${1:-help}" in
+  add)   shift; cmd_add "$@" ;;
+  set)   shift; cmd_set "$@" ;;
+  push)  cmd_push ;;
+  pop)   cmd_pop ;;
+  reset) shift; cmd_reset "${1:-}" ;;
+  list)  shift; cmd_list "${1:-}" ;;
+  cmd)   cmd_cmd ;;
+  wcmd)  cmd_wcmd ;;
+  run)   cmd_run ;;
+  watch) cmd_watch ;;
+  edit)  cmd_edit ;;
+  help|*)
+    cat <<'USAGE'
+Usage: tm <command> [args]
+
+Commands:
+  add <entry>...   Append entries to the active test list
+  set <entry>...   Replace active list with given entries
+  push             Push active list to stack, start blank
+  pop              Pop previous list from stack
+  reset [--all]    Clear active list (--all clears stack too)
+  list [--all]     Print active entries (--all shows full file)
+  cmd              Print the rails test command
+  wcmd             Print the watchexec command
+  run              Execute the rails test command
+  watch            Execute watchexec with the test command
+  edit             Open test list in $EDITOR
+
+Dependencies: watchexec must be installed and on $PATH
+USAGE
+    ;;
+esac
