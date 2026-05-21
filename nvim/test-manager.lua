@@ -34,19 +34,19 @@ local function file_name_pattern()
   return rel_path() .. ' --name "$(printf \'%q\' "/' .. selection .. '/")"'
 end
 
-local function find_enclosing_context_line()
+local function find_enclosing_context_name()
   local bufnr = vim.api.nvim_get_current_buf()
   local cursor = vim.api.nvim_win_get_cursor(0)
   local row = cursor[1] - 1
 
   local ok, parser = pcall(vim.treesitter.get_parser, bufnr, "ruby")
   if not ok or not parser then
-    return cursor[1]
+    return nil
   end
 
   local tree = parser:parse()[1]
   if not tree then
-    return cursor[1]
+    return nil
   end
 
   local root = tree:root()
@@ -58,20 +58,33 @@ local function find_enclosing_context_line()
       if method_node then
         local method_name = vim.treesitter.get_node_text(method_node, bufnr)
         if method_name == "context" then
-          local start_row = node:start()
-          return start_row + 1
+          local args_node = node:field("arguments")[1]
+          if args_node then
+            local first_arg = args_node:named_child(0)
+            if first_arg then
+              local text = vim.treesitter.get_node_text(first_arg, bufnr)
+              local content = text:match('^"(.*)"$') or text:match("^'(.*)'$")
+              if content then
+                return content
+              end
+            end
+          end
         end
       end
     end
     node = node:parent()
   end
 
-  return cursor[1]
+  return nil
 end
 
-local function file_context_line()
-  local context_line = find_enclosing_context_line()
-  return rel_path() .. ":" .. context_line
+local function file_context_name()
+  local context_name = find_enclosing_context_name()
+  if context_name then
+    return rel_path() .. ' --name "$(printf \'%q\' "/' .. context_name .. '/")"'
+  else
+    return file_line()
+  end
 end
 
 local function copy_and_notify(entry, action)
@@ -137,8 +150,8 @@ vim.keymap.set("v", "<Leader>cl", function()
 end, { desc = "Add test name pattern" })
 
 vim.keymap.set("n", "<Leader>cc", function()
-  local entry = file_context_line()
-  tm("add", entry)
+  local entry = file_context_name()
+  vim.fn.system(tm_path .. " add " .. entry)
   copy_and_notify(entry, "add")
 end, { desc = "Add test context" })
 
@@ -163,8 +176,8 @@ vim.keymap.set("v", "<Leader>cL", function()
 end, { desc = "Set test name pattern" })
 
 vim.keymap.set("n", "<Leader>cC", function()
-  local entry = file_context_line()
-  tm("set", entry)
+  local entry = file_context_name()
+  vim.fn.system(tm_path .. " set " .. entry)
   copy_and_notify(entry, "set")
 end, { desc = "Set test context" })
 
