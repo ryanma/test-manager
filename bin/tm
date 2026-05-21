@@ -6,7 +6,7 @@ TESTOUTPUT="${TM_TESTOUTPUT:-/tmp/testoutput}"
 DELIMITER="--- stack ---"
 WATCH_DIRS=(-w app -w test -w bin -w config -w lib -w spec -w "$TESTLIST")
 
-touch "$TESTLIST"
+[[ -f "$TESTLIST" ]] || > "$TESTLIST"
 
 active_entries() {
   if grep -qn "^${DELIMITER}$" "$TESTLIST" 2>/dev/null; then
@@ -118,7 +118,7 @@ cmd_cmd() {
   fi
   local args
   args=$(echo "$entries" | tr '\n' ' ')
-  echo "unbuffer rails test \`tm list | tr '\n' ' '\`| tee ${TESTOUTPUT}"
+  echo "if [[ -n \"\$(tm list)\" ]]; then unbuffer rails test \`tm list | tr '\n' ' '\`| tee ${TESTOUTPUT}; else echo \"No active test entries\"; fi"
 }
 
 cmd_wcmd() {
