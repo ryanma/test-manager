@@ -159,6 +159,10 @@ case "${1:-help}" in
     cat <<'USAGE'
 Usage: tm <command> [args]
 
+A stack-based test list manager for Rails. Maintains a list of test
+files and line references, supports push/pop for context switching,
+and generates rails test commands.
+
 Commands:
   add <entry>...   Append entries to the active test list
   set <entry>...   Replace active list with given entries
@@ -172,7 +176,11 @@ Commands:
   watch            Execute watchexec with the test command
   edit             Open test list in $EDITOR
 
-Dependencies: watchexec must be installed and on $PATH
+Environment variables:
+  TM_TESTLIST      Path to test list file (default: /tmp/testlist)
+  TM_TESTOUTPUT    Path to test output file (default: /tmp/testoutput)
+
+Dependencies: watchexec, unbuffer (expect package)
 USAGE
     ;;
 esac

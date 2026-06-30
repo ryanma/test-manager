@@ -1,12 +1,22 @@
-local tm_path = "/home/ryan/workspace/test-manager/bin/tm"
+local M = {}
+
+local config = {
+  tm_path = "tm",
+  prefix = "<Leader>c",
+  mappings = true,
+}
 
 local function tm(...)
   local args = { ... }
-  local cmd = tm_path
+  local cmd = config.tm_path
   for _, arg in ipairs(args) do
     cmd = cmd .. " " .. vim.fn.shellescape(arg)
   end
   return vim.fn.system(cmd)
+end
+
+local function tm_raw(subcmd, entry)
+  return vim.fn.system(config.tm_path .. " " .. subcmd .. " " .. entry)
 end
 
 local function rel_path()
@@ -92,16 +102,83 @@ local function copy_and_notify(entry, action)
   vim.notify(action .. ": " .. entry, vim.log.levels.INFO)
 end
 
-local function set_test_location_list()
-  local lines = vim.fn.systemlist("grep ']:$\\|bin/rails' " .. vim.fn.shellescape("/tmp/testoutput"))
-  vim.fn.setloclist(0, {}, " ", {
-    lines = lines,
-    efm = "%m [%f:%l]:,bin/rails test %f:%l",
-  })
-  vim.cmd("lfirst")
+local function get_testoutput_path()
+  return vim.env.TM_TESTOUTPUT or "/tmp/testoutput"
 end
 
-local function set_testlist_location_list()
+function M.add_file()
+  local entry = rel_path()
+  tm("add", entry)
+  copy_and_notify(entry, "add")
+end
+
+function M.add_line()
+  local entry = file_line()
+  tm("add", entry)
+  copy_and_notify(entry, "add")
+end
+
+function M.add_name_pattern()
+  local entry = file_name_pattern()
+  tm_raw("add", entry)
+  copy_and_notify(entry, "add")
+end
+
+function M.add_context()
+  local entry = file_context_name()
+  tm_raw("add", entry)
+  copy_and_notify(entry, "add")
+end
+
+function M.set_file()
+  local entry = rel_path()
+  tm("set", entry)
+  copy_and_notify(entry, "set")
+end
+
+function M.set_line()
+  local entry = file_line()
+  tm("set", entry)
+  copy_and_notify(entry, "set")
+end
+
+function M.set_name_pattern()
+  local entry = file_name_pattern()
+  tm_raw("set", entry)
+  copy_and_notify(entry, "set")
+end
+
+function M.set_context()
+  local entry = file_context_name()
+  tm_raw("set", entry)
+  copy_and_notify(entry, "set")
+end
+
+function M.push()
+  tm("push")
+  vim.notify("Pushed test list to stack", vim.log.levels.INFO)
+end
+
+function M.pop()
+  tm("pop")
+  vim.notify("Popped test list from stack", vim.log.levels.INFO)
+end
+
+function M.reset()
+  tm("reset")
+  vim.notify("Reset test list", vim.log.levels.INFO)
+end
+
+function M.show_list()
+  local output = tm("list")
+  if output and output ~= "" then
+    vim.notify(output, vim.log.levels.INFO)
+  else
+    vim.notify("Test list is empty", vim.log.levels.WARN)
+  end
+end
+
+function M.test_list_to_loclist()
   local output = tm("list")
   if not output or output == "" then
     vim.notify("Test list is empty", vim.log.levels.WARN)
@@ -120,86 +197,43 @@ local function set_testlist_location_list()
   vim.cmd("lfirst")
 end
 
-local function show_list()
-  local output = tm("list")
-  if output and output ~= "" then
-    vim.notify(output, vim.log.levels.INFO)
-  else
-    vim.notify("Test list is empty", vim.log.levels.WARN)
+function M.test_errors_to_loclist()
+  local testoutput = get_testoutput_path()
+  local lines = vim.fn.systemlist("grep ']:$\\|bin/rails' " .. vim.fn.shellescape(testoutput))
+  vim.fn.setloclist(0, {}, " ", {
+    lines = lines,
+    efm = "%m [%f:%l]:,bin/rails test %f:%l",
+  })
+  vim.cmd("lfirst")
+end
+
+local function setup_keymaps()
+  local p = config.prefix
+
+  vim.keymap.set("n", p .. "f", M.add_file, { desc = "TM: Add test file" })
+  vim.keymap.set("n", p .. "l", M.add_line, { desc = "TM: Add test line" })
+  vim.keymap.set("v", p .. "l", M.add_name_pattern, { desc = "TM: Add test name pattern" })
+  vim.keymap.set("n", p .. "c", M.add_context, { desc = "TM: Add test context" })
+
+  vim.keymap.set("n", p .. "F", M.set_file, { desc = "TM: Set test file" })
+  vim.keymap.set("n", p .. "L", M.set_line, { desc = "TM: Set test line" })
+  vim.keymap.set("v", p .. "L", M.set_name_pattern, { desc = "TM: Set test name pattern" })
+  vim.keymap.set("n", p .. "C", M.set_context, { desc = "TM: Set test context" })
+
+  vim.keymap.set("n", p .. "p", M.push, { desc = "TM: Push test list" })
+  vim.keymap.set("n", p .. "o", M.pop, { desc = "TM: Pop test list" })
+  vim.keymap.set("n", p .. "r", M.reset, { desc = "TM: Reset test list" })
+
+  vim.keymap.set("n", p .. "s", M.show_list, { desc = "TM: Show test list" })
+  vim.keymap.set("n", p .. "t", M.test_list_to_loclist, { desc = "TM: Tests to loclist" })
+  vim.keymap.set("n", p .. "e", M.test_errors_to_loclist, { desc = "TM: Errors to loclist" })
+end
+
+function M.setup(opts)
+  config = vim.tbl_deep_extend("force", config, opts or {})
+  if config.mappings then
+    setup_keymaps()
   end
 end
 
--- Add mappings (append to active section) — lowercase
-
-vim.keymap.set("n", "<Leader>cf", function()
-  local entry = rel_path()
-  tm("add", entry)
-  copy_and_notify(entry, "add")
-end, { desc = "Add test file" })
-
-vim.keymap.set("n", "<Leader>cl", function()
-  local entry = file_line()
-  tm("add", entry)
-  copy_and_notify(entry, "add")
-end, { desc = "Add test line" })
-
-vim.keymap.set("v", "<Leader>cl", function()
-  local entry = file_name_pattern()
-  vim.fn.system(tm_path .. " add " .. entry)
-  copy_and_notify(entry, "add")
-end, { desc = "Add test name pattern" })
-
-vim.keymap.set("n", "<Leader>cc", function()
-  local entry = file_context_name()
-  vim.fn.system(tm_path .. " add " .. entry)
-  copy_and_notify(entry, "add")
-end, { desc = "Add test context" })
-
--- Set mappings (overwrite active section) — uppercase
-
-vim.keymap.set("n", "<Leader>cF", function()
-  local entry = rel_path()
-  tm("set", entry)
-  copy_and_notify(entry, "set")
-end, { desc = "Set test file" })
-
-vim.keymap.set("n", "<Leader>cL", function()
-  local entry = file_line()
-  tm("set", entry)
-  copy_and_notify(entry, "set")
-end, { desc = "Set test line" })
-
-vim.keymap.set("v", "<Leader>cL", function()
-  local entry = file_name_pattern()
-  vim.fn.system(tm_path .. " set " .. entry)
-  copy_and_notify(entry, "set")
-end, { desc = "Set test name pattern" })
-
-vim.keymap.set("n", "<Leader>cC", function()
-  local entry = file_context_name()
-  vim.fn.system(tm_path .. " set " .. entry)
-  copy_and_notify(entry, "set")
-end, { desc = "Set test context" })
-
--- Stack operations
-
-vim.keymap.set("n", "<Leader>cp", function()
-  tm("push")
-  vim.notify("Pushed test list to stack", vim.log.levels.INFO)
-end, { desc = "Push test list" })
-
-vim.keymap.set("n", "<Leader>co", function()
-  tm("pop")
-  vim.notify("Popped test list from stack", vim.log.levels.INFO)
-end, { desc = "Pop test list" })
-
-vim.keymap.set("n", "<Leader>cr", function()
-  tm("reset")
-  vim.notify("Reset test list", vim.log.levels.INFO)
-end, { desc = "Reset test list" })
-
--- Show, location lists, errors
-
-vim.keymap.set("n", "<Leader>cs", show_list, { desc = "Show test list" })
-vim.keymap.set("n", "<Leader>ct", set_testlist_location_list, { desc = "Test list to location list" })
-vim.keymap.set("n", "<Leader>ce", set_test_location_list, { desc = "Test errors to location list" })
+return M

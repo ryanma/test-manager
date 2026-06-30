@@ -1,0 +1,141 @@
+*test-manager.txt*  Stack-based test list manager for Rails
+
+CONTENTS                                            *test-manager-contents*
+
+  1. Overview .................................. |test-manager-overview|
+  2. Setup ..................................... |test-manager-setup|
+  3. Configuration ............................. |test-manager-config|
+  4. Functions ................................. |test-manager-functions|
+  5. Default Keymappings ....................... |test-manager-mappings|
+  6. CLI Reference ............................. |test-manager-cli|
+
+==============================================================================
+1. OVERVIEW                                         *test-manager-overview*
+
+test-manager is a Neovim plugin and CLI tool for managing a list of test
+files and line references for Rails test suites. It supports a stack-based
+workflow for context switching between different sets of tests.
+
+Features:
+- Add test files, lines, name patterns, or context blocks to a list
+- Push/pop the test list for quick context switching
+- Generate and execute `rails test` commands from the list
+- Watch for file changes and re-run tests with watchexec
+- Populate the location list from test errors or the test list
+
+==============================================================================
+2. SETUP                                            *test-manager-setup*
+
+Install `tm` on your $PATH: >
+  ln -s /path/to/test-manager/bin/tm ~/.local/bin/tm
+<
+With lazy.nvim: >lua
+  {
+    "ryanma/test-manager",
+    config = function()
+      require("test-manager").setup()
+    end,
+  }
+<
+With a custom prefix: >lua
+  require("test-manager").setup({
+    prefix = "<Leader>t",
+  })
+<
+With no default keymaps (bring your own): >lua
+  require("test-manager").setup({ mappings = false })
+  local tm = require("test-manager")
+  vim.keymap.set("n", "<Leader>tf", tm.add_file)
+  vim.keymap.set("n", "<Leader>tl", tm.add_line)
+<
+
+==============================================================================
+3. CONFIGURATION                                    *test-manager-config*
+
+Pass a table to `setup()` with any of these keys:
+
+  `tm_path`    Path to the tm binary.
+               Default: `"tm"` (found on $PATH)
+
+  `prefix`     Key prefix for default mappings.
+               Default: `"<Leader>c"`
+
+  `mappings`   Whether to create default keymaps.
+               Default: `true`
+
+Environment variables (used by the CLI and plugin):
+
+  `TM_TESTLIST`     Path to the test list file.
+                    Default: `/tmp/testlist`
+
+  `TM_TESTOUTPUT`   Path to the test output file.
+                    Default: `/tmp/testoutput`
+
+==============================================================================
+4. FUNCTIONS                                        *test-manager-functions*
+
+All functions are available on the module returned by
+`require("test-manager")`.
+
+Add operations (append to the active test list):
+
+  `add_file()`           Add the current file.
+  `add_line()`           Add the current file and line number.
+  `add_name_pattern()`   Add a name pattern from the visual selection.
+  `add_context()`        Add the enclosing context block (treesitter).
+
+Set operations (replace the active test list):
+
+  `set_file()`           Set the list to the current file.
+  `set_line()`           Set the list to the current file:line.
+  `set_name_pattern()`   Set the list to a name pattern from selection.
+  `set_context()`        Set the list to the enclosing context block.
+
+Stack operations:
+
+  `push()`               Push the current list onto the stack.
+  `pop()`                Pop the previous list from the stack.
+  `reset()`              Clear the active test list.
+
+Display and location list:
+
+  `show_list()`              Show the current test list.
+  `test_list_to_loclist()`   Populate the location list from the test list.
+  `test_errors_to_loclist()` Populate the location list from test errors.
+
+==============================================================================
+5. DEFAULT KEYMAPPINGS                              *test-manager-mappings*
+
+All default mappings use the configured prefix (default `<Leader>c`).
+
+  {prefix}f    Add test file                        *tm-add-file*
+  {prefix}l    Add test line (visual: name pattern)  *tm-add-line*
+  {prefix}c    Add test context                      *tm-add-context*
+  {prefix}F    Set test file                         *tm-set-file*
+  {prefix}L    Set test line (visual: name pattern)  *tm-set-line*
+  {prefix}C    Set test context                      *tm-set-context*
+  {prefix}p    Push test list                        *tm-push*
+  {prefix}o    Pop test list                         *tm-pop*
+  {prefix}r    Reset test list                       *tm-reset*
+  {prefix}s    Show test list                        *tm-show-list*
+  {prefix}t    Test list to location list            *tm-to-loclist*
+  {prefix}e    Test errors to location list          *tm-errors-loclist*
+
+==============================================================================
+6. CLI REFERENCE                                    *test-manager-cli*
+
+Usage: `tm <command> [args]`
+
+  `add <entry>...`   Append entries to the active test list.
+  `set <entry>...`   Replace the active list with given entries.
+  `push`             Push the active list to the stack, start blank.
+  `pop`              Pop the previous list from the stack.
+  `reset [--all]`    Clear the active list (--all clears the stack too).
+  `list [--all]`     Print active entries (--all shows the full file).
+  `cmd`              Print the rails test command.
+  `wcmd`             Print the watchexec command.
+  `run`              Execute the rails test command.
+  `watch`            Execute watchexec with the test command.
+  `edit`             Open the test list in $EDITOR.
+
+ vim:tw=78:ts=8:ft=help:norl:
