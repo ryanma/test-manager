@@ -131,10 +131,13 @@ All functions are available on the module returned by `require("test-manager")`:
 |---|---|---|
 | `TM_TESTLIST` | `<worktree>/tmp/testlist` | Explicit test list path override |
 | `TM_TESTOUTPUT` | `/tmp/testoutput` | Path to the test output file |
+| `PI_WELCOMEHOME_TEST_LOCK_FILE` | `tmp/test-manager.lock` | Lockfile path, relative to the current directory |
 
 Without `TM_TESTLIST`, `tm` finds the Git worktree containing its current working directory, creates the worktree's `tmp/` directory when needed, and uses `<worktree>/tmp/testlist`. This keeps lists separate across linked worktrees and resolves nested working directories to the same list. It falls back to `/tmp/testlist` when run outside Git or when worktree-local storage cannot be prepared.
 
-The Neovim plugin inherits Neovim's current working directory when it invokes `tm`; list selection is not based independently on the current buffer. Test output remains global unless `TM_TESTOUTPUT` is set.
+Before executing a generated test command, `tm` checks the path in `PI_WELCOMEHOME_TEST_LOCK_FILE`, relative to its current directory. Tests are skipped while that file exists. When the variable is unset, `tm` checks `tmp/test-manager.lock`.
+
+The Neovim plugin inherits Neovim's current working directory when it invokes `tm`; list and lockfile selection are not based independently on the current buffer. Test output remains global unless `TM_TESTOUTPUT` is set.
 
 ## Dependencies
 

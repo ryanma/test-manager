@@ -179,6 +179,69 @@ test_wcmd_quotes_worktree_list_with_spaces() {
   return 1
 }
 
+setup_run_test() {
+  local repo="$1"
+  local fake_bin="$repo/fake-bin"
+
+  new_repo "$repo"
+  mkdir -p "$fake_bin"
+  ln -s "$TM_BIN" "$fake_bin/tm"
+  cat > "$fake_bin/unbuffer" <<'EOF'
+#!/usr/bin/env bash
+printf 'tests ran\n' >> "$TM_RUN_LOG"
+EOF
+  chmod +x "$fake_bin/unbuffer"
+  tm_at "$repo" set test/models/example_test.rb
+}
+
+test_run_runs_without_configured_lockfile() {
+  local repo="$TEST_ROOT/unlocked repo"
+  local run_log="$repo/run.log"
+  setup_run_test "$repo"
+
+  (
+    cd "$repo" || exit 1
+    PATH="$repo/fake-bin:$PATH" \
+      TM_RUN_LOG="$run_log" \
+      PI_WELCOMEHOME_TEST_LOCK_FILE=var/tests.lock \
+      "$TM_BIN" run
+  )
+
+  assert_file_content "$run_log" "tests ran"
+}
+
+test_run_respects_configured_lockfile() {
+  local repo="$TEST_ROOT/configured lock repo"
+  local run_log="$repo/run.log"
+  setup_run_test "$repo"
+  mkdir -p "$repo/var"
+  touch "$repo/var/tests.lock"
+
+  (
+    cd "$repo" || exit 1
+    PATH="$repo/fake-bin:$PATH" \
+      TM_RUN_LOG="$run_log" \
+      PI_WELCOMEHOME_TEST_LOCK_FILE=var/tests.lock \
+      "$TM_BIN" run
+  )
+
+  [[ ! -e "$run_log" ]]
+}
+
+test_run_respects_default_lockfile() {
+  local repo="$TEST_ROOT/default lock repo"
+  local run_log="$repo/run.log"
+  setup_run_test "$repo"
+  touch "$repo/tmp/test-manager.lock"
+
+  (
+    cd "$repo" || exit 1
+    PATH="$repo/fake-bin:$PATH" TM_RUN_LOG="$run_log" "$TM_BIN" run
+  )
+
+  [[ ! -e "$run_log" ]]
+}
+
 run_test() {
   local name="$1"
   local test_function="$2"
@@ -198,6 +261,9 @@ run_test "outside Git uses the legacy fallback" test_outside_git_uses_legacy_fal
 run_test "unavailable worktree tmp uses the legacy fallback" test_unavailable_worktree_tmp_uses_legacy_fallback
 run_test "unreadable worktree list uses the legacy fallback" test_unreadable_worktree_list_uses_legacy_fallback
 run_test "wcmd quotes worktree list paths with spaces" test_wcmd_quotes_worktree_list_with_spaces
+run_test "run executes tests when the configured lockfile is absent" test_run_runs_without_configured_lockfile
+run_test "run skips tests when the configured lockfile is present" test_run_respects_configured_lockfile
+run_test "run skips tests when the default lockfile is present" test_run_respects_default_lockfile
 
 if [[ "$FAILURES" -gt 0 ]]; then
   printf '%d test(s) failed\n' "$FAILURES" >&2

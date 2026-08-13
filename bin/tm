@@ -35,6 +35,7 @@ resolve_default_testlist() {
 
 TESTLIST="${TM_TESTLIST:-$(resolve_default_testlist)}"
 TESTOUTPUT="${TM_TESTOUTPUT:-/tmp/testoutput}"
+TEST_LOCK_FILE="${PI_WELCOMEHOME_TEST_LOCK_FILE:-tmp/test-manager.lock}"
 DELIMITER="--- stack ---"
 WATCH_DIRS=(-w app -w test -w bin -w config -w lib -w spec -w "$TESTLIST")
 
@@ -142,15 +143,15 @@ cmd_list() {
 }
 
 cmd_cmd() {
-  local entries
+  local entries quoted_lock_file quoted_lock_message
   entries=$(active_entries)
   if [[ -z "$entries" ]]; then
     echo "No active test entries" >&2
     exit 1
   fi
-  local args
-  args=$(echo "$entries" | tr '\n' ' ')
-  echo "if [[ -n \"\$(tm list)\" ]]; then unbuffer rails test \`tm list | tr '\n' ' '\`| tee ${TESTOUTPUT}; else echo \"No active test entries\"; fi"
+  printf -v quoted_lock_file '%q' "$TEST_LOCK_FILE"
+  printf -v quoted_lock_message '%q' "Tests locked by $TEST_LOCK_FILE"
+  printf '%s\n' "if [[ -e ${quoted_lock_file} ]]; then echo ${quoted_lock_message}; elif [[ -n \"\$(tm list)\" ]]; then unbuffer rails test \`tm list | tr '\n' ' '\`| tee ${TESTOUTPUT}; else echo \"No active test entries\"; fi"
 }
 
 cmd_wcmd() {
@@ -216,6 +217,9 @@ Environment variables:
   TM_TESTLIST      Override the test list path (default: <worktree>/tmp/testlist;
                    falls back to /tmp/testlist outside Git or when unavailable)
   TM_TESTOUTPUT    Path to test output file (default: /tmp/testoutput)
+  PI_WELCOMEHOME_TEST_LOCK_FILE
+                   Relative lockfile path checked before running tests
+                   (default: tmp/test-manager.lock)
 
 Dependencies: watchexec, unbuffer (expect package)
 USAGE
