@@ -14,7 +14,8 @@ CONTENTS                                            *test-manager-contents*
 
 test-manager is a Neovim plugin and CLI tool for managing a list of test
 files and line references for Rails test suites. It supports a stack-based
-workflow for context switching between different sets of tests.
+workflow for context switching between different sets of tests. Each Git
+worktree uses its own test list by default.
 
 Features:
 - Add test files, lines, name patterns, or context blocks to a list
@@ -65,11 +66,21 @@ Pass a table to `setup()` with any of these keys:
 
 Environment variables (used by the CLI and plugin):
 
-  `TM_TESTLIST`     Path to the test list file.
-                    Default: `/tmp/testlist`
+  `TM_TESTLIST`     Explicit test list path override.
+                    Default: `<worktree>/tmp/testlist`
 
   `TM_TESTOUTPUT`   Path to the test output file.
                     Default: `/tmp/testoutput`
+
+Without `TM_TESTLIST`, tm finds the Git worktree containing its current
+working directory, creates the worktree's `tmp/` directory when needed, and
+uses `<worktree>/tmp/testlist`. Nested directories resolve to the same list.
+Outside Git, or when worktree-local storage cannot be prepared, tm falls back
+to `/tmp/testlist`.
+
+The plugin inherits Neovim's current working directory when invoking tm; it
+does not select a worktree independently from the current buffer. Test output
+remains global unless `TM_TESTOUTPUT` is set.
 
 ==============================================================================
 4. FUNCTIONS                                        *test-manager-functions*

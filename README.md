@@ -1,6 +1,6 @@
 # test-manager
 
-A stack-based test list manager for Rails. Maintains a list of test files and line references, supports push/pop for context switching, and generates `rails test` commands. Includes a Neovim plugin for adding tests directly from your editor.
+A stack-based test list manager for Rails. Maintains a list of test files and line references, supports push/pop for context switching, and generates `rails test` commands. Each Git worktree uses its own test list by default. Includes a Neovim plugin for adding tests directly from your editor.
 
 ## Installation
 
@@ -129,8 +129,12 @@ All functions are available on the module returned by `require("test-manager")`:
 
 | Variable | Default | Description |
 |---|---|---|
-| `TM_TESTLIST` | `/tmp/testlist` | Path to the test list file |
+| `TM_TESTLIST` | `<worktree>/tmp/testlist` | Explicit test list path override |
 | `TM_TESTOUTPUT` | `/tmp/testoutput` | Path to the test output file |
+
+Without `TM_TESTLIST`, `tm` finds the Git worktree containing its current working directory, creates the worktree's `tmp/` directory when needed, and uses `<worktree>/tmp/testlist`. This keeps lists separate across linked worktrees and resolves nested working directories to the same list. It falls back to `/tmp/testlist` when run outside Git or when worktree-local storage cannot be prepared.
+
+The Neovim plugin inherits Neovim's current working directory when it invokes `tm`; list selection is not based independently on the current buffer. Test output remains global unless `TM_TESTOUTPUT` is set.
 
 ## Dependencies
 

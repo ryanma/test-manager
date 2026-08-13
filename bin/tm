@@ -1,7 +1,39 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-TESTLIST="${TM_TESTLIST:-/tmp/testlist}"
+LEGACY_TESTLIST=/tmp/testlist
+
+resolve_default_testlist() {
+  local worktree_root worktree_tmp worktree_testlist
+
+  if ! worktree_root=$(git rev-parse --show-toplevel 2>/dev/null); then
+    printf '%s\n' "$LEGACY_TESTLIST"
+    return
+  fi
+
+  worktree_tmp="$worktree_root/tmp"
+  worktree_testlist="$worktree_tmp/testlist"
+
+  if ! mkdir -p "$worktree_tmp" 2>/dev/null ||
+    [[ ! -d "$worktree_tmp" || ! -w "$worktree_tmp" ]]; then
+    printf '%s\n' "$LEGACY_TESTLIST"
+    return
+  fi
+
+  if [[ -e "$worktree_testlist" ]]; then
+    if [[ ! -f "$worktree_testlist" || ! -r "$worktree_testlist" || ! -w "$worktree_testlist" ]]; then
+      printf '%s\n' "$LEGACY_TESTLIST"
+      return
+    fi
+  elif ! touch "$worktree_testlist" 2>/dev/null; then
+    printf '%s\n' "$LEGACY_TESTLIST"
+    return
+  fi
+
+  printf '%s\n' "$worktree_testlist"
+}
+
+TESTLIST="${TM_TESTLIST:-$(resolve_default_testlist)}"
 TESTOUTPUT="${TM_TESTOUTPUT:-/tmp/testoutput}"
 DELIMITER="--- stack ---"
 WATCH_DIRS=(-w app -w test -w bin -w config -w lib -w spec -w "$TESTLIST")
@@ -122,9 +154,13 @@ cmd_cmd() {
 }
 
 cmd_wcmd() {
-  local test_cmd
+  local test_cmd arg
   test_cmd=$(cmd_cmd)
-  echo "watchexec ${WATCH_DIRS[*]} \"${test_cmd}\""
+  printf 'watchexec'
+  for arg in "${WATCH_DIRS[@]}" "$test_cmd"; do
+    printf ' %q' "$arg"
+  done
+  printf '\n'
 }
 
 cmd_run() {
@@ -177,7 +213,8 @@ Commands:
   edit             Open test list in $EDITOR
 
 Environment variables:
-  TM_TESTLIST      Path to test list file (default: /tmp/testlist)
+  TM_TESTLIST      Override the test list path (default: <worktree>/tmp/testlist;
+                   falls back to /tmp/testlist outside Git or when unavailable)
   TM_TESTOUTPUT    Path to test output file (default: /tmp/testoutput)
 
 Dependencies: watchexec, unbuffer (expect package)
